@@ -7,7 +7,16 @@ from heron_app.core.config import settings
 
 # Configuration
 BLOCKFROST_API_KEY = os.getenv("BLOCKFROST_PROJECT_ID")
-network =  BLOCKFROST_API_KEY[:7].lower()
+if not BLOCKFROST_API_KEY:
+    raise SystemExit("BLOCKFROST_PROJECT_ID is not set.")
+network = BLOCKFROST_API_KEY[:7].lower()
+
+# Default public relay per network. OURA_NODE_ADDRESS overrides it.
+# Oura v2 derives the network magic from [chain] type: preprod = 1, mainnet = 764824073.
+OURA_NETWORKS = {
+    "preprod": {"node": "preprod-node.play.dev.cardano.org:3001"},
+    "mainnet": {"node": "backbone.cardano.iog.io:3001"},
+}
 OURA_TEMPLATE_PATH = "/app/oura/config-template.toml"
 OURA_CONFIG_PATH = "/app/oura/config.toml"
 
@@ -64,14 +73,26 @@ def fetch_earlier_block_point(tx_hash, steps_back=10):
     return final_data["slot"], current_hash
 
 
+def oura_network_settings():
+    if network not in OURA_NETWORKS:
+        raise SystemExit(
+            f"Oura supports preprod and mainnet only; BLOCKFROST_PROJECT_ID prefix is '{network}'."
+        )
+    node = os.getenv("OURA_NODE_ADDRESS") or OURA_NETWORKS[network]["node"]
+    return network, node
+
+
 def render_oura_config(starting_point_type, slot=None, block_hash=None):
+    chain, node = oura_network_settings()
     with open(OURA_TEMPLATE_PATH, "r") as f:
         template = Template(f.read())
 
     rendered = template.render(
         starting_point_type=starting_point_type,
         slot=slot,
-        block_hash=block_hash
+        block_hash=block_hash,
+        chain=chain,
+        node=node,
     )
 
     with open(OURA_CONFIG_PATH, "w") as f:
@@ -98,6 +119,5 @@ def main():
 
 if __name__ == "__main__":
     print(f"🔧 DB: host={settings.POSTGRES_HOST} port={settings.POSTGRES_PORT} database={settings.POSTGRES_DB} schema={settings.POSTGRES_SCHEMA or '(default)'}")
-    print(f"🌐 Blockfrost Project ID: {BLOCKFROST_API_KEY}")
     print(f"🌐 Cardano network: {network}")
     main()
