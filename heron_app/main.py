@@ -22,10 +22,8 @@ def requeue_pending_transactions():
     POSTGRES_PASSWORD = os.getenv("POSTGRES_PASSWORD")
     WALLET_ENCRYPTION_KEY = os.getenv("WALLET_ENCRYPTION_KEY")
 
-    print(f"BLOCKFROST_PROJECT_ID: {BLOCKFROST_PROJECT_ID}")
-    print(f"POSTGRES_USER: {POSTGRES_USER}")
-    print(f"POSTGRES_PASSWORD: {POSTGRES_PASSWORD}")    
-    print(f"WALLET_ENCRYPTION_KEY: {WALLET_ENCRYPTION_KEY}")
+    # Never print the Blockfrost key, Postgres password or encryption key.
+    print(f"Cardano network: {(BLOCKFROST_PROJECT_ID or '')[:7].lower() or '(unset)'}")
 
     if BLOCKFROST_PROJECT_ID == "preproddummy" and POSTGRES_USER == "dummy" and POSTGRES_PASSWORD == "dummy" and WALLET_ENCRYPTION_KEY == "dummy":
         print("Running in CI environment...")

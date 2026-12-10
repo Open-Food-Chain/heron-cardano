@@ -35,13 +35,13 @@ network_map = {
     "mainnet": ApiUrls.mainnet.value,
 }
 
-if network not in network_map and os.getenv("CUSTOM_BLOCKFROST_API_URL") is None:
+if network not in ("preprod", "mainnet"):
     raise RuntimeError(
-        "Unsupported network derived from BLOCKFROST_PROJECT_ID. "
-        "Set CUSTOM_BLOCKFROST_API_URL for custom networks."
+        f"Unsupported network '{network}' from BLOCKFROST_PROJECT_ID. "
+        "Heron runs on 'preprod' or 'mainnet' only."
     )
 
-BASE_URL = network_map.get(network, os.getenv("CUSTOM_BLOCKFROST_API_URL"))
+BASE_URL = network_map[network]
 
 
 def utc_to_slot(dt: datetime) -> int:

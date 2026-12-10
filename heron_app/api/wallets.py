@@ -17,7 +17,7 @@ from heron_app.workers.start_wallet_worker import start_worker
 router = APIRouter()
 
 BLOCKFROST_API_KEY = os.getenv("BLOCKFROST_PROJECT_ID")
-network =  BLOCKFROST_API_KEY[:7].lower()
+network = (BLOCKFROST_API_KEY or "")[:7].lower()
 
 
 @router.post("/",

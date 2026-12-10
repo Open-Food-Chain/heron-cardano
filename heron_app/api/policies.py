@@ -69,7 +69,6 @@ def create_policy(request: CreatePolicyRequest):
     fernet = Fernet(os.environ["WALLET_ENCRYPTION_KEY"])
 
     print(f"Generated policy ID: {policy_id}")
-    print(f"Generated secret key: {skey}")
     encrypted_key = fernet.encrypt(skey.encode())
 
     new_policy = MintingPolicy(
