@@ -1,0 +1,64 @@
+# Override for a second, mainnet Heron stack beside the testnet one on the same host.
+# It is self-contained: it names its own compose project (so containers, volumes and the
+# default network never touch the testnet project "heron"), its own proxy alias, its own
+# image tag, a loopback host port and resource limits on every service.
+# Needs Docker Compose 2.24 or later (uses !override).
+# Run, always with BOTH files:
+#   HERON_ENV_FILE=/srv/heron/heron-mainnet.env docker compose -f compose.prod.yml -f compose.mainnet.yml up -d --build
+# Never pass -p heron, and never run compose.prod.yml alone with the mainnet env file.
+# Do not change the restart policies in compose.prod.yml from here.
+name: heron-mainnet
+
+services:
+  api:
+    image: heron-app:mainnet
+    networks: !override
+      default:
+      ofc-proxy:
+        aliases:
+          - heron-mainnet-api
+    ports:
+      - "127.0.0.1:${HERON_HOST_PORT:-8002}:8000"
+    cpus: 1
+    mem_limit: 1g
+    memswap_limit: 1g
+    pids_limit: 256
+
+  worker:
+    image: heron-app:mainnet
+    cpus: 1
+    mem_limit: 1g
+    memswap_limit: 1g
+    pids_limit: 256
+
+  oura_worker:
+    image: heron-app:mainnet
+    cpus: 0.5
+    mem_limit: 512m
+    memswap_limit: 512m
+    pids_limit: 256
+
+  db:
+    cpus: 1
+    mem_limit: 1g
+    memswap_limit: 1g
+    pids_limit: 256
+
+  redis:
+    cpus: 0.5
+    mem_limit: 256m
+    memswap_limit: 256m
+    pids_limit: 128
+
+  init_oura_config:
+    image: heron-app:mainnet
+    cpus: 0.5
+    mem_limit: 512m
+    memswap_limit: 512m
+    pids_limit: 256
+
+  oura:
+    cpus: 1
+    mem_limit: 1g
+    memswap_limit: 1g
+    pids_limit: 256

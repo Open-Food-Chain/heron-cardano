@@ -1,6 +1,8 @@
 # Production compose for one Lightsail host, behind a reverse proxy.
 # Host setup once:   docker network create ofc-proxy
 # Run with:          HERON_ENV_FILE=/path/outside/repo/heron.env docker compose -f compose.prod.yml up -d --build
+# This file alone is the testnet stack (project "heron"). The mainnet stack is a separate
+# project: add -f compose.mainnet.yml (it sets its own name, alias, image tag and limits).
 # Variable names are listed in .env.example. The dev file is docker-compose.yml.
 name: heron
 
