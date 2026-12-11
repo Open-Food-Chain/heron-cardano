@@ -2,10 +2,10 @@
 # ~97 s and it never syncs; v2 keeps the connection open.
 [source]
 type = "N2N"
-peers = ["preprod-node.play.dev.cardano.org:3001"]
+peers = ["{{ node }}"]
 
 [chain]
-type = "preprod"
+type = "{{ chain }}"
 
 [intersect]
 type = "{{ starting_point_type }}"

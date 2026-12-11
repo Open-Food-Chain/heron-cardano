@@ -99,19 +99,13 @@ if len(BLOCKFROST_API_KEY) < 7:
 
 network = BLOCKFROST_API_KEY[:7].lower()
 
-if network not in ["mainnet", "preprod", "preview", "custom"]:
-    logger.error(
-        f"Invalid network: {network}. Must be one of 'mainnet', 'preprod', 'preview' or 'custom'."
+if network not in ["mainnet", "preprod"]:
+    msg = (
+        f"Unsupported network '{network}' from BLOCKFROST_PROJECT_ID. "
+        "Heron runs on 'preprod' or 'mainnet' only."
     )
-    raise ValueError(
-        f"Invalid network: {network}. Must be one of 'mainnet', 'preprod', 'preview' or 'custom'."
-    )
-
-if network == "custom":
-    logger.info("Using custom network configuration.")
-    if os.getenv("CUSTOM_BLOCKFROST_API_URL") is None:
-        logger.error("CUSTOM_BLOCKFROST_API_URL is not set for custom network.")
-        raise ValueError("CUSTOM_BLOCKFROST_API_URL must be set for custom network.")
+    logger.error(msg)
+    raise RuntimeError(msg)
 
 logger.info(f"Using network: {network}")
 
@@ -560,13 +554,8 @@ def process_transaction(self, transaction_id):
                     fernet = Fernet(os.getenv("WALLET_ENCRYPTION_KEY"))
                     skey_cbor_hex = fernet.decrypt(policy_details.encrypted_policy_skey.encode()).decode("utf8")
 
-                    logger.info(f"Payment signing key: {payment_skey}")
-                    logger.info(f"Payment verification key: {payment_skey.to_verification_key()}")
-                    logger.info(f"skey_cbor_hex: {skey_cbor_hex}")
 
                     policy_skey = PaymentSigningKey.from_cbor(skey_cbor_hex)
-
-                    logger.info(f"policy_skey: {policy_skey}")
 
                     if policy_skey not in signers:
                         signers.append(policy_skey)

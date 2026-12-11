@@ -58,6 +58,36 @@ Set these in the env file. An empty value counts as unset.
 
 The schema may contain letters, digits and underscore and must not start with a digit; anything else stops startup with an error. Changing the schema on a database that already has data does not move that data.
 
+### Oura network (optional)
+Oura follows the network in the Blockfrost key prefix (`preprod` or `mainnet`), set when `init_oura_config` renders `oura/config.toml` from `oura/config-template.toml`.
+
+| Network | Magic (set by Oura from the chain type) | Default relay |
+|---|---|---|
+| `preprod` | 1 | `preprod-node.play.dev.cardano.org:3001` |
+| `mainnet` | 764824073 | `backbone.cardano.iog.io:3001` |
+
+Set `OURA_NODE_ADDRESS` (`host:port`) in the env file to use another relay. Heron (api, workers and Oura) accepts only `preprod` and `mainnet`: any other prefix, or an unset `BLOCKFROST_PROJECT_ID`, stops the process at startup with an error.
+
+## Running a mainnet stack
+
+A mainnet stack runs beside the testnet one on the same host. It is a separate compose project (`heron-mainnet`), so it has its own Postgres, Redis, Oura, workers and volumes, its own env file and its own port. Use `compose.prod.yml` plus `compose.mainnet.yml`; the dev `docker-compose.yml` uses fixed container names and cannot run twice.
+
+1. Create the env file outside the repo, for example `/srv/heron/heron-mainnet.env`, from `.env.example`. Use a mainnet Blockfrost key (prefix `mainnet`), its own Postgres password and its own `WALLET_ENCRYPTION_KEY`. Do not reuse the testnet values. Losing the encryption key makes the stored wallets unreadable.
+2. Start the stack with both files (`docker network create ofc-proxy` must already exist):
+   ```
+   HERON_ENV_FILE=/srv/heron/heron-mainnet.env docker compose -f compose.prod.yml -f compose.mainnet.yml up -d --build
+   ```
+   - `compose.mainnet.yml` sets the project name `heron-mainnet`, so containers and the `postgres_data`, `redis_data` and `oura_data` volumes are prefixed with it and nothing is shared with the testnet stack. It needs Docker Compose 2.24 or later. Never run `compose.prod.yml` alone with the mainnet env file: that project is the testnet one.
+   - The API is registered on `ofc-proxy` as `heron-mainnet-api` (testnet: `heron-api`). Compose also registers the bare service names (`api`, `worker`, ...) on that network for both stacks, so never address a Heron by `api`; use the two aliases. The gateway uses the aliases.
+   - The image is tagged `heron-app:mainnet` (testnet: `heron-app:prod`), so building one stack does not replace the other's image.
+   - `HERON_HOST_PORT` is the API port on the host, bound to 127.0.0.1 (default 8002). It must differ from any other port in use.
+   - Resource limits (cpus, memory, swap, pids) are set on every service in the override.
+3. Create the wallet over the local port only (`http://127.0.0.1:8002`, from the host or an SSH tunnel), never through the public proxy: `/wallets/generate` returns the recovery phrase in its reply, and importing sends it in the request. Write the mnemonic down and keep it offline, never in a repo, chat or log. Anyone with it controls the funds.
+4. Fund the wallet with ADA from an exchange or other wallet, and confirm the balance through the API before the first transaction.
+5. Point the gateway at the new alias and wallet id (see the gateway README in this project's parent repo).
+
+To stop it: `docker compose -f compose.prod.yml -f compose.mainnet.yml down` (add `-v` only if you want to delete its volumes).
+
 ## Troubleshoot
 
 ### These containers should be up and running
