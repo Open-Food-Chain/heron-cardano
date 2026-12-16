@@ -12,7 +12,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 import pytest
 
 ADDRESS = "addr_test1qphe4ktmglgyhwqh42ltf8y2nxxgqvdv6c8tcgp7d637xqwsy7cw3eq0wqtup2fyh54q3e0r0ulvjhd6aewm2l6y7k9q7952rc"
-ENV_NAMES = ("CARDANO_NETWORK", "DEMETER_API_KEY", "DEMETER_API_URL", "BLOCKFROST_PROJECT_ID")
+ENV_NAMES = ("CARDANO_NETWORK", "DEMETER_API_KEY", "DEMETER_API_URL")
 
 
 def load_provider(monkeypatch, **env):

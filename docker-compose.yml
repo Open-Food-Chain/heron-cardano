@@ -62,7 +62,6 @@ services:
       - CARDANO_NETWORK=${CARDANO_NETWORK}
       - DEMETER_API_KEY=${DEMETER_API_KEY}
       - DEMETER_API_URL=${DEMETER_API_URL:-}
-      - BLOCKFROST_PROJECT_ID=${BLOCKFROST_PROJECT_ID:-}
     depends_on:
       - db
       - api

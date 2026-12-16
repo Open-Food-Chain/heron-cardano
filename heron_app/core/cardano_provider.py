@@ -8,18 +8,10 @@ from heron_app.core.config import _env
 
 NETWORKS = ("preprod", "mainnet")
 DEMETER_API_URL = "https://cardano-{network}.blockfrost-m1.dmtr.host/api"
-LEGACY_API_URL = "https://cardano-{network}.blockfrost.io/api"
 
 NETWORK = (_env("CARDANO_NETWORK") or "").lower()
 API_KEY = _env("DEMETER_API_KEY")
 API_URL = _env("DEMETER_API_URL")
-
-_legacy_key = _env("BLOCKFROST_PROJECT_ID")
-if not API_KEY and _legacy_key:
-    # Old setup: the key prefix names the network and the key is a Blockfrost one.
-    API_KEY = _legacy_key
-    NETWORK = NETWORK or _legacy_key[:7].lower()
-    API_URL = API_URL or LEGACY_API_URL.format(network=NETWORK)
 
 if not API_KEY:
     raise RuntimeError("DEMETER_API_KEY environment variable is not set.")
