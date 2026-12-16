@@ -9,7 +9,8 @@ services:
     ports:
       - "8001:8001"
     environment:
-      BLOCKFROST_PROJECT_ID: preproddummy
+      CARDANO_NETWORK: preprod
+      DEMETER_API_KEY: dummy
       POSTGRES_USER: dummy
       POSTGRES_PASSWORD: dummy
       WALLET_ENCRYPTION_KEY: dummy

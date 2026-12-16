@@ -3,13 +3,8 @@ import psycopg2
 import requests
 from jinja2 import Template
 
+from heron_app.core.cardano_provider import API_KEY, API_URL, NETWORK as network
 from heron_app.core.config import settings
-
-# Configuration
-BLOCKFROST_API_KEY = os.getenv("BLOCKFROST_PROJECT_ID")
-if not BLOCKFROST_API_KEY:
-    raise SystemExit("BLOCKFROST_PROJECT_ID is not set.")
-network = BLOCKFROST_API_KEY[:7].lower()
 
 # Default public relay per network. OURA_NODE_ADDRESS overrides it.
 # Oura v2 derives the network magic from [chain] type: preprod = 1, mainnet = 764824073.
@@ -43,19 +38,19 @@ def get_pending_transaction_hash():
 
 
 def fetch_earlier_block_point(tx_hash, steps_back=10):
-    headers = {"project_id": BLOCKFROST_API_KEY}
+    headers = {"project_id": API_KEY}
 
     # Step 1: Get the block hash for the transaction
-    tx_url = f"https://cardano-{network}.blockfrost.io/api/v0/txs/{tx_hash}"
+    tx_url = f"{API_URL}/v0/txs/{tx_hash}"
     tx_response = requests.get(tx_url, headers=headers)
     if tx_response.status_code != 200:
-        raise Exception(f"❌ Failed to fetch tx info from Blockfrost: {tx_response.text}")
+        raise Exception(f"❌ Failed to fetch tx info from the Cardano API: {tx_response.text}")
     block_hash = tx_response.json()["block"]
 
     # Step 2: Walk back N blocks
     current_hash = block_hash
     for _ in range(steps_back):
-        block_url = f"https://cardano-{network}.blockfrost.io/api/v0/blocks/{current_hash}"
+        block_url = f"{API_URL}/v0/blocks/{current_hash}"
         block_response = requests.get(block_url, headers=headers)
         if block_response.status_code != 200:
             raise Exception(f"❌ Failed to fetch block info: {block_response.text}")
@@ -65,7 +60,7 @@ def fetch_earlier_block_point(tx_hash, steps_back=10):
         current_hash = block_data["previous_block"]
 
     # Step 3: Get slot of final block
-    final_block_url = f"https://cardano-{network}.blockfrost.io/api/v0/blocks/{current_hash}"
+    final_block_url = f"{API_URL}/v0/blocks/{current_hash}"
     final_response = requests.get(final_block_url, headers=headers)
     if final_response.status_code != 200:
         raise Exception(f"❌ Failed to fetch final block info: {final_response.text}")
@@ -76,7 +71,7 @@ def fetch_earlier_block_point(tx_hash, steps_back=10):
 def oura_network_settings():
     if network not in OURA_NETWORKS:
         raise SystemExit(
-            f"Oura supports preprod and mainnet only; BLOCKFROST_PROJECT_ID prefix is '{network}'."
+            f"Oura supports preprod and mainnet only; CARDANO_NETWORK is '{network}'."
         )
     node = os.getenv("OURA_NODE_ADDRESS") or OURA_NETWORKS[network]["node"]
     return network, node

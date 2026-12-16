@@ -1,6 +1,6 @@
 from pycardano import *
 
-from blockfrost import BlockFrostApi, ApiUrls
+from blockfrost import BlockFrostApi
 import os
 from dotenv import load_dotenv
 load_dotenv()
@@ -8,21 +8,11 @@ load_dotenv()
 ADDRESS="addr_test1qphe4ktmglgyhwqh42ltf8y2nxxgqvdv6c8tcgp7d637xqwsy7cw3eq0wqtup2fyh54q3e0r0ulvjhd6aewm2l6y7k9q7952rc"
 
 
-#query address from blockfrost
+#query address from the Cardano API (Demeter)
 
+from heron_app.core.cardano_provider import API_KEY, API_URL
 
-BLOCKFROST_API_KEY = os.getenv("BLOCKFROST_PROJECT_ID")
-network =  BLOCKFROST_API_KEY[:7].lower()
-
-network_map = {
-    "preprod": ApiUrls.preprod.value,
-    "preview": ApiUrls.preview.value,
-    "mainnet": ApiUrls.mainnet.value,
-}
-
-BASE_URL = network_map.get(network, os.getenv("CUSTOM_BLOCKFROST_API_URL"))
-
-api = BlockFrostApi(project_id=BLOCKFROST_API_KEY, base_url=BASE_URL)
+api = BlockFrostApi(project_id=API_KEY, base_url=API_URL)
 
 #query utoxs for this address
 
