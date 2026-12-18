@@ -1,5 +1,6 @@
 from fastapi import FastAPI # type: ignore
 from heron_app.api.routes import router as api_router
+from heron_app.core.cardano_provider import NETWORK
 from heron_app.db.database import SessionLocal
 from heron_app.db.models.transaction import Transaction
 from heron_app.workers.tasks import process_transaction, enqueue_transaction
@@ -17,15 +18,15 @@ app.include_router(api_router)
 @app.on_event("startup")
 def requeue_pending_transactions():
 
-    BLOCKFROST_PROJECT_ID = os.getenv("BLOCKFROST_PROJECT_ID")
+    DEMETER_API_KEY = os.getenv("DEMETER_API_KEY")
     POSTGRES_USER = os.getenv("POSTGRES_USER")
     POSTGRES_PASSWORD = os.getenv("POSTGRES_PASSWORD")
     WALLET_ENCRYPTION_KEY = os.getenv("WALLET_ENCRYPTION_KEY")
 
-    # Never print the Blockfrost key, Postgres password or encryption key.
-    print(f"Cardano network: {(BLOCKFROST_PROJECT_ID or '')[:7].lower() or '(unset)'}")
+    # Never print the Demeter key, Postgres password or encryption key.
+    print(f"Cardano network: {NETWORK}")
 
-    if BLOCKFROST_PROJECT_ID == "preproddummy" and POSTGRES_USER == "dummy" and POSTGRES_PASSWORD == "dummy" and WALLET_ENCRYPTION_KEY == "dummy":
+    if DEMETER_API_KEY == "dummy" and POSTGRES_USER == "dummy" and POSTGRES_PASSWORD == "dummy" and WALLET_ENCRYPTION_KEY == "dummy":
         print("Running in CI environment...")
 
     else:

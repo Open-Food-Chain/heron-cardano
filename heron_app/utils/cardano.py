@@ -1,9 +1,8 @@
-import os
 from datetime import datetime, timezone
 from typing import Optional
 
 from fastapi import HTTPException  # type: ignore
-from blockfrost import BlockFrostApi, ApiError, ApiUrls, BlockFrostIPFS
+from blockfrost import BlockFrostApi, ApiError
 from pycardano import (
     Address,
     PaymentKeyPair,
@@ -14,34 +13,10 @@ from pycardano import (
     InvalidHereAfter,
 )
 
+from heron_app.core.cardano_provider import API_KEY, API_URL
+
 SLOTS_PER_SECOND = 1  # Preprod is 1 slot/sec
 NETWORK_START = datetime(2020, 7, 29, tzinfo=timezone.utc)  # Shelley start
-
-
-BLOCKFROST_API_KEY = os.getenv("BLOCKFROST_PROJECT_ID")
-
-if not BLOCKFROST_API_KEY:
-    # Fail fast with a clear error if configuration is missing
-    raise RuntimeError("BLOCKFROST_PROJECT_ID environment variable is not set.")
-
-if len(BLOCKFROST_API_KEY) < 7:
-    raise RuntimeError("BLOCKFROST_PROJECT_ID value is invalid or too short.")
-
-network = BLOCKFROST_API_KEY[:7].lower()
-
-network_map = {
-    "preprod": ApiUrls.preprod.value,
-    "preview": ApiUrls.preview.value,
-    "mainnet": ApiUrls.mainnet.value,
-}
-
-if network not in ("preprod", "mainnet"):
-    raise RuntimeError(
-        f"Unsupported network '{network}' from BLOCKFROST_PROJECT_ID. "
-        "Heron runs on 'preprod' or 'mainnet' only."
-    )
-
-BASE_URL = network_map[network]
 
 
 def utc_to_slot(dt: datetime) -> int:
@@ -64,19 +39,16 @@ class GenericSubmitError(TransactionSubmitError):
     """Fallback for other transaction submit errors"""
     pass
 
-network = os.getenv("network")
-
-
-def _get_blockfrost_api() -> BlockFrostApi:
+def _get_api() -> BlockFrostApi:
     """
-    Centralized Blockfrost API client construction with validated configuration.
+    Centralized Cardano API client construction with validated configuration.
     """
-    return BlockFrostApi(project_id=BLOCKFROST_API_KEY, base_url=BASE_URL)
+    return BlockFrostApi(project_id=API_KEY, base_url=API_URL)
 
 
 def _validate_address(address: str) -> None:
     """
-    Basic internal validation to avoid unnecessary Blockfrost calls for obviously
+    Basic internal validation to avoid unnecessary Cardano API calls for obviously
     invalid addresses.
     """
     if not address:
@@ -92,11 +64,11 @@ def _validate_address(address: str) -> None:
 def get_balance(address: str) -> dict:
     """
     Return balance for a given address by aggregating all UTXOs.
-    Performs internal address validation before querying Blockfrost.
+    Performs internal address validation before querying the Cardano API.
     """
 
     _validate_address(address)
-    api = _get_blockfrost_api()
+    api = _get_api()
 
     try:
         # Use explicit pagination to minimise repeated calls from higher layers.
@@ -138,11 +110,11 @@ def get_balance(address: str) -> dict:
         if e.status_code in (401, 403, 429):
             raise HTTPException(
                 status_code=502,
-                detail=f"Blockfrost API authentication or rate-limit error: {e}",
+                detail=f"Cardano API authentication or rate-limit error: {e}",
             )
 
         # Fallback – still differentiate as upstream issue.
-        raise HTTPException(status_code=502, detail=f"Blockfrost API error: {e}")
+        raise HTTPException(status_code=502, detail=f"Cardano API error: {e}")
 
 
 def generate_policy(lock_date: Optional[datetime] = None):

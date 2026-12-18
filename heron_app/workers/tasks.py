@@ -8,7 +8,7 @@ from collections import defaultdict
 from typing import Any, Dict, List, Union, Mapping, Optional
 
 from celery.utils.log import get_task_logger
-from blockfrost import BlockFrostApi, ApiError, ApiUrls
+from blockfrost import BlockFrostApi, ApiError
 from cryptography.fernet import Fernet
 from pycardano import (
     crypto,
@@ -57,6 +57,7 @@ from heron_app.db.models.transaction_output_asset import TransactionOutputAsset
 from heron_app.db.models.transaction_mint import TransactionMint
 from heron_app.db.models.minting_policies import MintingPolicy  # noqa: F401
 from heron_app.db.models.wallet import Wallet
+from heron_app.core.cardano_provider import API_KEY, API_URL, NETWORK as network
 from heron_app.utils.cardano import (
     TransactionSubmitError,
     ValueNotConservedError,
@@ -87,50 +88,22 @@ logger.propagate = True
 WALLET_UTXO_CACHE: Dict[str, list] = {}
 MAX_FEE = 0
 
-BLOCKFROST_API_KEY = os.getenv("BLOCKFROST_PROJECT_ID")
-
-if not BLOCKFROST_API_KEY:
-    logger.error("BLOCKFROST_PROJECT_ID environment variable is not set.")
-    raise RuntimeError("BLOCKFROST_PROJECT_ID environment variable is not set.")
-
-if len(BLOCKFROST_API_KEY) < 7:
-    logger.error("BLOCKFROST_PROJECT_ID value is invalid or too short.")
-    raise RuntimeError("BLOCKFROST_PROJECT_ID value is invalid or too short.")
-
-network = BLOCKFROST_API_KEY[:7].lower()
-
-if network not in ["mainnet", "preprod"]:
-    msg = (
-        f"Unsupported network '{network}' from BLOCKFROST_PROJECT_ID. "
-        "Heron runs on 'preprod' or 'mainnet' only."
-    )
-    logger.error(msg)
-    raise RuntimeError(msg)
-
 logger.info(f"Using network: {network}")
 
-network_map = {
-    "preprod": ApiUrls.preprod.value,
-    "preview": ApiUrls.preview.value,
-    "mainnet": ApiUrls.mainnet.value,
-}
 
-BASE_URL = network_map.get(network, os.getenv("CUSTOM_BLOCKFROST_API_URL"))
-
-
-def _get_blockfrost_context() -> BlockFrostChainContext:
+def _get_chain_context() -> BlockFrostChainContext:
     """
-    Centralized Blockfrost chain context construction, so configuration and
+    Centralized chain context construction, so configuration and
     error handling stay in one place.
     """
-    return BlockFrostChainContext(project_id=BLOCKFROST_API_KEY, base_url=BASE_URL)
+    return BlockFrostChainContext(project_id=API_KEY, base_url=API_URL)
 
 
-def _get_blockfrost_api() -> BlockFrostApi:
+def _get_api() -> BlockFrostApi:
     """
-    Centralized Blockfrost REST client construction.
+    Centralized Cardano API client construction.
     """
-    return BlockFrostApi(project_id=BLOCKFROST_API_KEY, base_url=BASE_URL)
+    return BlockFrostApi(project_id=API_KEY, base_url=API_URL)
 
 
 def enqueue_transaction(transaction_id):
@@ -152,7 +125,7 @@ def set_utxos_to_cache(address, utxo_list):
 
 def _validate_wallet_address(address: str) -> None:
     """
-    Basic validation for wallet address to avoid unnecessary Blockfrost calls.
+    Basic validation for wallet address to avoid unnecessary Cardano API calls.
     """
     if not address:
         raise ValueError("Wallet address must not be empty.")
@@ -164,12 +137,12 @@ def _validate_wallet_address(address: str) -> None:
 
 def reload_utxos(address):
     """
-    Fetch and cache all UTXOs for an address using Blockfrost, with internal
+    Fetch and cache all UTXOs for an address using the Cardano API, with internal
     validation and robust error handling.
     """
 
     _validate_wallet_address(address)
-    api = _get_blockfrost_api()
+    api = _get_api()
 
     page = 1
     all_utxos = []
@@ -195,9 +168,9 @@ def reload_utxos(address):
     except ApiError as e:
         # Differentiate rate-limit / auth problems vs other upstream issues.
         if e.status_code in (401, 403, 429):
-            logger.error(f"Blockfrost auth/rate-limit error during UTXO reload: {e}")
+            logger.error(f"Cardano API auth/rate-limit error during UTXO reload: {e}")
         else:
-            logger.error(f"Blockfrost API error during UTXO reload: {e}")
+            logger.error(f"Cardano API error during UTXO reload: {e}")
         # On any upstream error, keep cache untouched to allow retry logic
         # in the transaction processing flow to handle backoff / requeue.
         return
@@ -246,7 +219,7 @@ def dict_to_datum(obj: dict) -> RawPlutusData:
 def process_transaction(self, transaction_id):
 
 
-    context = _get_blockfrost_context()
+    context = _get_chain_context()
     
     logger.info(f"Processing transaction {transaction_id}")
 
@@ -265,7 +238,7 @@ def process_transaction(self, transaction_id):
         available_utxos = get_utxos_from_cache(address)
 
         if len(available_utxos) == 0:
-            logger.info(f"No cached UTXOs found for wallet {wallet.id} ({address}), fetching from Blockfrost")
+            logger.info(f"No cached UTXOs found for wallet {wallet.id} ({address}), fetching from the Cardano API")
             reload_utxos(address)
             available_utxos = get_utxos_from_cache(address)
             if len(available_utxos) == 0:

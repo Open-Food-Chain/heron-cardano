@@ -59,7 +59,9 @@ services:
       - .env
     environment:
       - PYTHONPATH=/app
-      - BLOCKFROST_PROJECT_ID=${BLOCKFROST_PROJECT_ID}
+      - CARDANO_NETWORK=${CARDANO_NETWORK}
+      - DEMETER_API_KEY=${DEMETER_API_KEY}
+      - DEMETER_API_URL=${DEMETER_API_URL:-}
     depends_on:
       - db
       - api

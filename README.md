@@ -8,7 +8,7 @@ The API documentation can be found at [https://godspeed-exe.github.io/heron-card
 
 ## Requirements
 - simple virtual machine with Docker with Linux or WSL
-- a Blockfrost API key (https://blockfrost.io/dashboard)
+- a Demeter (TxPipe) account with a Blockfrost-compatible port for the network you use (https://demeter.run), and its API key
 - at least 1 CIP39 mnemonic
 
 ## Functions
@@ -24,9 +24,9 @@ The API documentation can be found at [https://godspeed-exe.github.io/heron-card
 
 ## Installation
 
-Since **Heron** does not include a full node, system requirements are fairly low. **Heron** relies on [Blockfrost](https://blockfrost.io/dashboard) to query Cardano blockchain data.
+Since **Heron** does not include a full node, system requirements are fairly low. **Heron** relies on [Demeter](https://demeter.run) by TxPipe to query Cardano blockchain data and submit transactions, through its Blockfrost-compatible API.
 
-Obtain a free API account from [Blockfrost](https://blockfrost.io/dashboard), select the network that you want to work with and obtain your API key. This will be needed for successfully starting the Docker containers.
+Create a Demeter account, create a project and add a **Blockfrost** port for the network you want to work with (each port serves one network, so preprod and mainnet need their own port and key). Its API key and the network name are needed for successfully starting the Docker containers.
 
 ### Clone the Heron code from this Github repository.
 ```` 
@@ -58,21 +58,32 @@ Set these in the env file. An empty value counts as unset.
 
 The schema may contain letters, digits and underscore and must not start with a digit; anything else stops startup with an error. Changing the schema on a database that already has data does not move that data.
 
+### Cardano API settings
+Set these in the env file.
+
+| Variable | Required | Meaning |
+|---|---|---|
+| `CARDANO_NETWORK` | yes | `preprod` or `mainnet` |
+| `DEMETER_API_KEY` | yes | API key of the Demeter Blockfrost port for that network |
+| `DEMETER_API_URL` | no | Overrides the default `https://cardano-<network>.blockfrost-m1.dmtr.host/api`. It must belong to the same network: a mainnet address must contain `mainnet`, a preprod one must not |
+
+The key is sent in the `project_id` header. Demeter keys do not carry the network, so `CARDANO_NETWORK` must match the port the key was created for; a mismatch shows up as authentication errors from the API.
+
 ### Oura network (optional)
-Oura follows the network in the Blockfrost key prefix (`preprod` or `mainnet`), set when `init_oura_config` renders `oura/config.toml` from `oura/config-template.toml`.
+Oura follows `CARDANO_NETWORK` (`preprod` or `mainnet`), set when `init_oura_config` renders `oura/config.toml` from `oura/config-template.toml`.
 
 | Network | Magic (set by Oura from the chain type) | Default relay |
 |---|---|---|
 | `preprod` | 1 | `preprod-node.play.dev.cardano.org:3001` |
 | `mainnet` | 764824073 | `backbone.cardano.iog.io:3001` |
 
-Set `OURA_NODE_ADDRESS` (`host:port`) in the env file to use another relay. Heron (api, workers and Oura) accepts only `preprod` and `mainnet`: any other prefix, or an unset `BLOCKFROST_PROJECT_ID`, stops the process at startup with an error.
+Set `OURA_NODE_ADDRESS` (`host:port`) in the env file to use another relay. Heron (api, workers and Oura) accepts only `preprod` and `mainnet`: any other `CARDANO_NETWORK`, or an unset `DEMETER_API_KEY`, stops the process at startup with an error.
 
 ## Running a mainnet stack
 
 A mainnet stack runs beside the testnet one on the same host. It is a separate compose project (`heron-mainnet`), so it has its own Postgres, Redis, Oura, workers and volumes, its own env file and its own port. Use `compose.prod.yml` plus `compose.mainnet.yml`; the dev `docker-compose.yml` uses fixed container names and cannot run twice.
 
-1. Create the env file outside the repo, for example `/srv/heron/heron-mainnet.env`, from `.env.example`. Use a mainnet Blockfrost key (prefix `mainnet`), its own Postgres password and its own `WALLET_ENCRYPTION_KEY`. Do not reuse the testnet values. Losing the encryption key makes the stored wallets unreadable.
+1. Create the env file outside the repo, for example `/srv/heron/heron-mainnet.env`, from `.env.example`. Set `CARDANO_NETWORK=mainnet` and use the key of a Demeter mainnet port, its own Postgres password and its own `WALLET_ENCRYPTION_KEY`. Do not reuse the testnet values. Losing the encryption key makes the stored wallets unreadable.
 2. Start the stack with both files (`docker network create ofc-proxy` must already exist):
    ```
    HERON_ENV_FILE=/srv/heron/heron-mainnet.env docker compose -f compose.prod.yml -f compose.mainnet.yml up -d --build

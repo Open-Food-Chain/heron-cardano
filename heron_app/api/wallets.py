@@ -4,20 +4,17 @@ from datetime import datetime
 import os
 from cryptography.fernet import Fernet
 from pycardano import crypto, ExtendedSigningKey, Address, Network
-from blockfrost import ApiUrls
 from sqlalchemy.exc import IntegrityError # type: ignore
 import psycopg2 # type: ignore
 
 from heron_app.schemas.wallet import WalletCreate
+from heron_app.core.cardano_provider import NETWORK as network
 from heron_app.db.database import SessionLocal
 from heron_app.db.models.wallet import Wallet
 from heron_app.utils.cardano import get_balance
 from heron_app.workers.start_wallet_worker import start_worker
 
 router = APIRouter()
-
-BLOCKFROST_API_KEY = os.getenv("BLOCKFROST_PROJECT_ID")
-network = (BLOCKFROST_API_KEY or "")[:7].lower()
 
 
 @router.post("/",
