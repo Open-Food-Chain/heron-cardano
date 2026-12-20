@@ -1,0 +1,169 @@
+# deploy-env.yml: writes one Heron target's env file on the Lightsail runner from GitHub Environment values, then recreates that target's stack.
+name: Deploy env (heron)
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Target GitHub Environment"
+        required: true
+        type: choice
+        default: staging
+        options:
+          - staging
+          - mainnet
+      apply:
+        description: "Recreate the target heron stack after writing the env file"
+        required: false
+        type: boolean
+        default: false
+      rollback:
+        description: "Restore the target's previous env file and recreate the stack"
+        required: false
+        type: boolean
+        default: false
+      confirm_key_change:
+        description: "Type the exact sentence to allow WALLET_ENCRYPTION_KEY to change"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: heron-env-${{ inputs.environment }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    name: Validate env values
+    if: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && !inputs.rollback }}
+    runs-on:
+      - self-hosted
+      - lightsail
+    environment: ${{ inputs.environment }}
+    env:
+      TARGET_ENV: ${{ inputs.environment }}
+      POSTGRES_USER: ${{ vars.POSTGRES_USER }}
+      POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+      POSTGRES_HOST: ${{ vars.POSTGRES_HOST }}
+      POSTGRES_PORT: ${{ vars.POSTGRES_PORT }}
+      POSTGRES_DB: ${{ vars.POSTGRES_DB }}
+      POSTGRES_SCHEMA: ${{ vars.POSTGRES_SCHEMA }}
+      CARDANO_NETWORK: ${{ vars.CARDANO_NETWORK }}
+      DEMETER_API_KEY: ${{ secrets.DEMETER_API_KEY }}
+      WALLET_ENCRYPTION_KEY: ${{ secrets.WALLET_ENCRYPTION_KEY }}
+      DEMETER_API_URL: ${{ vars.DEMETER_API_URL }}
+      OURA_NODE_ADDRESS: ${{ vars.OURA_NODE_ADDRESS }}
+      CONFIRM_KEY_CHANGE: ${{ inputs.confirm_key_change }}
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Validate values against the manifest
+        run: bash deploy/render-env.sh validate
+
+  render:
+    name: Write env file
+    needs: validate
+    if: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && !inputs.rollback }}
+    runs-on:
+      - self-hosted
+      - lightsail
+    environment: ${{ inputs.environment }}
+    env:
+      TARGET_ENV: ${{ inputs.environment }}
+      POSTGRES_USER: ${{ vars.POSTGRES_USER }}
+      POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+      POSTGRES_HOST: ${{ vars.POSTGRES_HOST }}
+      POSTGRES_PORT: ${{ vars.POSTGRES_PORT }}
+      POSTGRES_DB: ${{ vars.POSTGRES_DB }}
+      POSTGRES_SCHEMA: ${{ vars.POSTGRES_SCHEMA }}
+      CARDANO_NETWORK: ${{ vars.CARDANO_NETWORK }}
+      DEMETER_API_KEY: ${{ secrets.DEMETER_API_KEY }}
+      WALLET_ENCRYPTION_KEY: ${{ secrets.WALLET_ENCRYPTION_KEY }}
+      DEMETER_API_URL: ${{ vars.DEMETER_API_URL }}
+      OURA_NODE_ADDRESS: ${{ vars.OURA_NODE_ADDRESS }}
+      CONFIRM_KEY_CHANGE: ${{ inputs.confirm_key_change }}
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Render the env file
+        run: bash deploy/render-env.sh write
+
+  apply:
+    name: Recreate the target stack
+    needs: render
+    if: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && inputs.apply && !inputs.rollback }}
+    runs-on:
+      - self-hosted
+      - lightsail
+    environment: ${{ inputs.environment }}
+    env:
+      TARGET_ENV: ${{ inputs.environment }}
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Recreate the stack from the server checkout
+        run: |
+          set -euo pipefail
+          cd "$HOME/ofc/heron-cardano"
+          case "$TARGET_ENV" in
+            staging)
+              export HERON_ENV_FILE="$HOME/ofc-env/heron.env"
+              compose=(docker compose -f compose.prod.yml -f "$HOME/ofc-env/heron.override.yml" -p heron)
+              ;;
+            mainnet)
+              export HERON_ENV_FILE="$HOME/ofc-env/heron-mainnet.env"
+              compose=(docker compose -f compose.prod.yml -f compose.mainnet.yml)
+              ;;
+            *)
+              echo "ERROR: TARGET_ENV must be staging or mainnet" >&2
+              exit 1
+              ;;
+          esac
+          "${compose[@]}" up -d --build
+          bash "$GITHUB_WORKSPACE/deploy/check-stack.sh" "$TARGET_ENV"
+
+  rollback:
+    name: Roll back and recreate the target stack
+    if: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && inputs.rollback }}
+    runs-on:
+      - self-hosted
+      - lightsail
+    environment: ${{ inputs.environment }}
+    env:
+      TARGET_ENV: ${{ inputs.environment }}
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Restore the target's previous env file
+        run: bash deploy/render-env.sh rollback
+      - name: Recreate the stack from the server checkout
+        run: |
+          set -euo pipefail
+          cd "$HOME/ofc/heron-cardano"
+          case "$TARGET_ENV" in
+            staging)
+              export HERON_ENV_FILE="$HOME/ofc-env/heron.env"
+              compose=(docker compose -f compose.prod.yml -f "$HOME/ofc-env/heron.override.yml" -p heron)
+              ;;
+            mainnet)
+              export HERON_ENV_FILE="$HOME/ofc-env/heron-mainnet.env"
+              compose=(docker compose -f compose.prod.yml -f compose.mainnet.yml)
+              ;;
+            *)
+              echo "ERROR: TARGET_ENV must be staging or mainnet" >&2
+              exit 1
+              ;;
+          esac
+          "${compose[@]}" up -d --build
+          bash "$GITHUB_WORKSPACE/deploy/check-stack.sh" "$TARGET_ENV"
