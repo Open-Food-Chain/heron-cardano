@@ -1,0 +1,83 @@
+# deploy-env.yml: sends one Heron target's env values (staging, production or mainnet) from that GitHub Environment over a restricted SSH key to the Lightsail server, which writes the env file and recreates that target's stack. Runs on a GitHub-hosted runner.
+name: Deploy env (heron)
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Target GitHub Environment"
+        required: true
+        type: choice
+        default: staging
+        options:
+          - staging
+          - production
+          - mainnet
+      apply:
+        description: "Write the env file and recreate the stack (false = validate only, nothing changes)"
+        required: false
+        type: boolean
+        default: false
+      rollback:
+        description: "Restore the target's previous env file and recreate the stack"
+        required: false
+        type: boolean
+        default: false
+      confirm_key_change:
+        description: "Type the exact sentence to allow WALLET_ENCRYPTION_KEY to change"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: heron-env-${{ inputs.environment }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Validate and send to the server
+    # Secrets are only readable when the dispatch is on the default branch.
+    if: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: ${{ inputs.environment }}
+    env:
+      TARGET_ENV: ${{ inputs.environment }}
+      DEPLOY_MODE: ${{ inputs.rollback && 'rollback' || (inputs.apply && 'write-apply' || 'validate') }}
+      # Connection to the server: one restricted key per Environment.
+      DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+      DEPLOY_USER: ${{ vars.DEPLOY_USER }}
+      DEPLOY_KNOWN_HOSTS: ${{ vars.DEPLOY_KNOWN_HOSTS }}
+      DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+      # Heron values (names match deploy/env.manifest).
+      POSTGRES_USER: ${{ vars.POSTGRES_USER }}
+      POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+      POSTGRES_HOST: ${{ vars.POSTGRES_HOST }}
+      POSTGRES_PORT: ${{ vars.POSTGRES_PORT }}
+      POSTGRES_DB: ${{ vars.POSTGRES_DB }}
+      POSTGRES_SCHEMA: ${{ vars.POSTGRES_SCHEMA }}
+      CARDANO_NETWORK: ${{ vars.CARDANO_NETWORK }}
+      DEMETER_API_KEY: ${{ secrets.DEMETER_API_KEY }}
+      WALLET_ENCRYPTION_KEY: ${{ secrets.WALLET_ENCRYPTION_KEY }}
+      DEMETER_API_URL: ${{ vars.DEMETER_API_URL }}
+      OURA_NODE_ADDRESS: ${{ vars.OURA_NODE_ADDRESS }}
+      CONFIRM_KEY_CHANGE: ${{ inputs.confirm_key_change }}
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      # Rollback uses only the copy already on the server, so it must work
+      # even when the current GitHub values are wrong or missing.
+      - name: Validate values against the manifest
+        if: ${{ !inputs.rollback }}
+        run: bash deploy/render-env.sh validate
+
+      # The server runs its own installed copy of the deploy scripts, not
+      # this checkout, and repeats the checks (network match, wallet key).
+      - name: Send to the server
+        run: bash deploy/ssh-send.sh "$DEPLOY_MODE"
