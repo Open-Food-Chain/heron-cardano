@@ -1,4 +1,4 @@
-# deploy-env.yml: writes one Heron target's env file (staging, production or mainnet) on the Lightsail runner from that GitHub Environment's values, then recreates that target's stack.
+# deploy-env.yml: sends one Heron target's env values (staging, production or mainnet) from that GitHub Environment over a restricted SSH key to the Lightsail server, which writes the env file and recreates that target's stack. Runs on a GitHub-hosted runner.
 name: Deploy env (heron)
 
 on:
@@ -14,7 +14,7 @@ on:
           - production
           - mainnet
       apply:
-        description: "Recreate the target heron stack after writing the env file"
+        description: "Write the env file and recreate the stack (false = validate only, nothing changes)"
         required: false
         type: boolean
         default: false
@@ -37,15 +37,22 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  validate:
-    name: Validate env values
-    if: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && !inputs.rollback }}
-    runs-on:
-      - self-hosted
-      - lightsail
+  deploy:
+    name: Validate and send to the server
+    # Secrets are only readable when the dispatch is on the default branch.
+    if: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
     environment: ${{ inputs.environment }}
     env:
       TARGET_ENV: ${{ inputs.environment }}
+      DEPLOY_MODE: ${{ inputs.rollback && 'rollback' || (inputs.apply && 'write-apply' || 'validate') }}
+      # Connection to the server: one restricted key per Environment.
+      DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+      DEPLOY_USER: ${{ vars.DEPLOY_USER }}
+      DEPLOY_KNOWN_HOSTS: ${{ vars.DEPLOY_KNOWN_HOSTS }}
+      DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+      # Heron values (names match deploy/env.manifest).
       POSTGRES_USER: ${{ vars.POSTGRES_USER }}
       POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
       POSTGRES_HOST: ${{ vars.POSTGRES_HOST }}
@@ -63,72 +70,14 @@ jobs:
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
+
+      # Rollback uses only the copy already on the server, so it must work
+      # even when the current GitHub values are wrong or missing.
       - name: Validate values against the manifest
+        if: ${{ !inputs.rollback }}
         run: bash deploy/render-env.sh validate
 
-  render:
-    name: Write env file
-    needs: validate
-    if: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && !inputs.rollback }}
-    runs-on:
-      - self-hosted
-      - lightsail
-    environment: ${{ inputs.environment }}
-    env:
-      TARGET_ENV: ${{ inputs.environment }}
-      POSTGRES_USER: ${{ vars.POSTGRES_USER }}
-      POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
-      POSTGRES_HOST: ${{ vars.POSTGRES_HOST }}
-      POSTGRES_PORT: ${{ vars.POSTGRES_PORT }}
-      POSTGRES_DB: ${{ vars.POSTGRES_DB }}
-      POSTGRES_SCHEMA: ${{ vars.POSTGRES_SCHEMA }}
-      CARDANO_NETWORK: ${{ vars.CARDANO_NETWORK }}
-      DEMETER_API_KEY: ${{ secrets.DEMETER_API_KEY }}
-      WALLET_ENCRYPTION_KEY: ${{ secrets.WALLET_ENCRYPTION_KEY }}
-      DEMETER_API_URL: ${{ vars.DEMETER_API_URL }}
-      OURA_NODE_ADDRESS: ${{ vars.OURA_NODE_ADDRESS }}
-      CONFIRM_KEY_CHANGE: ${{ inputs.confirm_key_change }}
-    steps:
-      - name: Check out the repository
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-        with:
-          persist-credentials: false
-      - name: Render the env file
-        run: bash deploy/render-env.sh write
-
-  apply:
-    name: Recreate the target stack
-    needs: render
-    if: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && inputs.apply && !inputs.rollback }}
-    runs-on:
-      - self-hosted
-      - lightsail
-    environment: ${{ inputs.environment }}
-    env:
-      TARGET_ENV: ${{ inputs.environment }}
-    steps:
-      - name: Check out the repository
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-        with:
-          persist-credentials: false
-      - name: Recreate the stack from the server checkout
-        run: bash "$GITHUB_WORKSPACE/deploy/apply-stack.sh" "$TARGET_ENV"
-
-  rollback:
-    name: Roll back and recreate the target stack
-    if: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && inputs.rollback }}
-    runs-on:
-      - self-hosted
-      - lightsail
-    environment: ${{ inputs.environment }}
-    env:
-      TARGET_ENV: ${{ inputs.environment }}
-    steps:
-      - name: Check out the repository
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-        with:
-          persist-credentials: false
-      - name: Restore the target's previous env file
-        run: bash deploy/render-env.sh rollback
-      - name: Recreate the stack from the server checkout
-        run: bash "$GITHUB_WORKSPACE/deploy/apply-stack.sh" "$TARGET_ENV"
+      # The server runs its own installed copy of the deploy scripts, not
+      # this checkout, and repeats the checks (network match, wallet key).
+      - name: Send to the server
+        run: bash deploy/ssh-send.sh "$DEPLOY_MODE"
