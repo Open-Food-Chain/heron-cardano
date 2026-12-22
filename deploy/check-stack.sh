@@ -4,23 +4,11 @@ set -euo pipefail
 umask 077
 
 TARGET=${1:-}
-REPO_DIR=$HOME/ofc/heron-cardano
-ENV_DIR=$HOME/ofc-env
-
-case $TARGET in
-  staging)
-    env_file=$ENV_DIR/heron.env
-    compose=(docker compose -f compose.prod.yml -f "$ENV_DIR/heron.override.yml" -p heron)
-    ;;
-  mainnet)
-    env_file=$ENV_DIR/heron-mainnet.env
-    compose=(docker compose -f compose.prod.yml -f compose.mainnet.yml)
-    ;;
-  *)
-    printf 'ERROR: target must be staging or mainnet\n' >&2
-    exit 1
-    ;;
-esac
+SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+# shellcheck source=targets.sh
+source "$SCRIPT_DIR/targets.sh"
+select_target "$TARGET" || exit 1
+env_file=$TARGET_ENV_FILE
 
 fail() {
   printf 'ERROR: %s\n' "$1" >&2
@@ -31,10 +19,11 @@ fail() {
 [[ -f $env_file ]] || fail "env file not found: $env_file"
 cd -- "$REPO_DIR"
 export HERON_ENV_FILE=$env_file
+build_compose_cmd
 
 # ps only: never config, logs or inspect for Heron.
-"${compose[@]}" ps -a
-states=$("${compose[@]}" ps -a --format json)
+"${COMPOSE_CMD[@]}" ps -a
+states=$("${COMPOSE_CMD[@]}" ps -a --format json)
 
 bad=$(printf '%s\n' "$states" | python3 -c '
 import json, sys
@@ -47,7 +36,8 @@ if raw:
     except json.JSONDecodeError:
         items = [json.loads(line) for line in raw.splitlines() if line.strip()]
 seen = {o.get("Service", "") for o in items}
-expected = {"api", "worker", "oura_worker", "db", "redis", "init_oura_config", "oura"}
+# db is not expected: every target runs on Supabase, where the bundled db is behind the bundled-db profile.
+expected = {"api", "worker", "oura_worker", "redis", "init_oura_config", "oura"}
 problems = []
 missing = sorted(expected - seen)
 if missing:

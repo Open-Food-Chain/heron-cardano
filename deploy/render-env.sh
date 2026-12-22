@@ -6,25 +6,15 @@ umask 077
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 MANIFEST=${ENV_MANIFEST:-$SCRIPT_DIR/env.manifest}
 ENV_EXAMPLE=${ENV_EXAMPLE:-$SCRIPT_DIR/../.env.example}
-ENV_DIR=${HERON_ENV_DIR:-${HOME:-}/ofc-env}
 TARGET=${TARGET_ENV:-}
 MODE=${1:-validate}
 CONFIRM_TEXT='I understand the wallet becomes unreadable'
 
-case $TARGET in
-  staging)
-    ENV_FILE=$ENV_DIR/heron.env
-    EXPECT_NETWORK=preprod
-    ;;
-  mainnet)
-    ENV_FILE=$ENV_DIR/heron-mainnet.env
-    EXPECT_NETWORK=mainnet
-    ;;
-  *)
-    printf 'ERROR: TARGET_ENV must be staging or mainnet\n' >&2
-    exit 1
-    ;;
-esac
+# shellcheck source=targets.sh
+source "$SCRIPT_DIR/targets.sh"
+select_target "$TARGET" || exit 1
+ENV_FILE=$TARGET_ENV_FILE
+EXPECT_NETWORK=$TARGET_NETWORK
 PREV_FILE=$ENV_FILE.prev
 
 NAMES=()

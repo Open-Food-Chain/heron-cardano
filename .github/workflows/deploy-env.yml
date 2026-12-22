@@ -1,4 +1,4 @@
-# deploy-env.yml: writes one Heron target's env file on the Lightsail runner from GitHub Environment values, then recreates that target's stack.
+# deploy-env.yml: writes one Heron target's env file (staging, production or mainnet) on the Lightsail runner from that GitHub Environment's values, then recreates that target's stack.
 name: Deploy env (heron)
 
 on:
@@ -11,6 +11,7 @@ on:
         default: staging
         options:
           - staging
+          - production
           - mainnet
       apply:
         description: "Recreate the target heron stack after writing the env file"
@@ -111,25 +112,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Recreate the stack from the server checkout
-        run: |
-          set -euo pipefail
-          cd "$HOME/ofc/heron-cardano"
-          case "$TARGET_ENV" in
-            staging)
-              export HERON_ENV_FILE="$HOME/ofc-env/heron.env"
-              compose=(docker compose -f compose.prod.yml -f "$HOME/ofc-env/heron.override.yml" -p heron)
-              ;;
-            mainnet)
-              export HERON_ENV_FILE="$HOME/ofc-env/heron-mainnet.env"
-              compose=(docker compose -f compose.prod.yml -f compose.mainnet.yml)
-              ;;
-            *)
-              echo "ERROR: TARGET_ENV must be staging or mainnet" >&2
-              exit 1
-              ;;
-          esac
-          "${compose[@]}" up -d --build
-          bash "$GITHUB_WORKSPACE/deploy/check-stack.sh" "$TARGET_ENV"
+        run: bash "$GITHUB_WORKSPACE/deploy/apply-stack.sh" "$TARGET_ENV"
 
   rollback:
     name: Roll back and recreate the target stack
@@ -148,22 +131,4 @@ jobs:
       - name: Restore the target's previous env file
         run: bash deploy/render-env.sh rollback
       - name: Recreate the stack from the server checkout
-        run: |
-          set -euo pipefail
-          cd "$HOME/ofc/heron-cardano"
-          case "$TARGET_ENV" in
-            staging)
-              export HERON_ENV_FILE="$HOME/ofc-env/heron.env"
-              compose=(docker compose -f compose.prod.yml -f "$HOME/ofc-env/heron.override.yml" -p heron)
-              ;;
-            mainnet)
-              export HERON_ENV_FILE="$HOME/ofc-env/heron-mainnet.env"
-              compose=(docker compose -f compose.prod.yml -f compose.mainnet.yml)
-              ;;
-            *)
-              echo "ERROR: TARGET_ENV must be staging or mainnet" >&2
-              exit 1
-              ;;
-          esac
-          "${compose[@]}" up -d --build
-          bash "$GITHUB_WORKSPACE/deploy/check-stack.sh" "$TARGET_ENV"
+        run: bash "$GITHUB_WORKSPACE/deploy/apply-stack.sh" "$TARGET_ENV"
