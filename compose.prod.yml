@@ -42,7 +42,7 @@ services:
     <<: *app
     command: >
       sh -c "/wait-for-it.sh \"$${POSTGRES_HOST:-db}:$${POSTGRES_PORT:-5432}\" --timeout=60 --strict --
-      && celery -A heron_app.workers.worker worker -Q default --loglevel=info"
+      && celery -A heron_app.workers.worker worker -Q default --concurrency=1 --loglevel=info"
     depends_on:
       - db
       - redis
@@ -50,7 +50,7 @@ services:
 
   oura_worker:
     <<: *app
-    command: celery -A heron_app.workers.oura_listener worker --loglevel=info -n oura_worker
+    command: celery -A heron_app.workers.oura_listener worker --concurrency=1 --loglevel=info -n oura_worker
     depends_on:
       - redis
       - oura
@@ -104,6 +104,9 @@ services:
     depends_on:
       init_oura_config:
         condition: service_completed_successfully
+        # Oura reads config.toml only at startup, so restart it when a deploy
+        # recreates init_oura_config, or it keeps running the old config.
+        restart: true
       redis:
         condition: service_started
 
