@@ -65,6 +65,8 @@ from heron_app.utils.cardano import (
     GenericSubmitError,
 )
 
+from heron_app.utils.metadata import InvalidMetadataError, build_auxiliary_data
+
 import cbor2
 import hashlib
 
@@ -498,22 +500,8 @@ def process_transaction(self, transaction_id):
             raise InsufficientUTxOBalanceException(f"Not enough UTXOs available to cover transaction {transaction_id} outputs")
 
         if tx.metadata_json:
-            try:
-                # If it's a string, parse it, otherwise use it directly
-                metadata_raw = tx.metadata_json
-
-                logger.debug(f"Metadata raw: {metadata_raw}")
-                logger.debug(f"Metadata type: {type(metadata_raw)}")
-
-                if isinstance(metadata_raw, str):
-                    metadata_raw = json.loads(metadata_raw)
-
-                metadata_dict = {int(k): v for k, v in metadata_raw.items()}
-                auxiliary_data = AuxiliaryData(AlonzoMetadata(metadata=Metadata(metadata_dict)))
-                builder.auxiliary_data = auxiliary_data
-
-            except Exception as e:
-                logger.warning(f"Metadata error: {e}")
+            # Raises on bad metadata: never send a transaction without it.
+            builder.auxiliary_data = build_auxiliary_data(tx.metadata_json)
 
         signers = []
         signers.append(payment_skey)
@@ -653,6 +641,14 @@ def process_transaction(self, transaction_id):
 
         logger.debug(f"Available UTXOs: {len(available_utxos)}")
         logger.debug(f"Available UTXOs: {available_utxos}")
+
+    except InvalidMetadataError as e:
+        # Permanent, so no retry. Nothing was sent.
+        logger.error(f"Transaction {transaction_id} not sent: {str(e)}")
+        tx.status = "failed"
+        tx.error_message = str(e)
+        tx.updated_at = datetime.utcnow()
+        session.commit()
 
     except ValueNotConservedError as e:
         logger.error(f"Transaction {transaction_id} failed due to value not conserved: {str(e)}")
