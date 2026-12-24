@@ -9,6 +9,7 @@ from heron_app.db.models.transaction_mint import TransactionMint
 from heron_app.db.models.minting_policies import MintingPolicy  # noqa: F401
 from heron_app.db.database import SessionLocal
 from heron_app.workers.tasks import process_transaction, enqueue_transaction
+from heron_app.utils.metadata import InvalidMetadataError, build_auxiliary_data
 from heron_app.utils.registry_loader import get_registry_labels
 
 from uuid import uuid4
@@ -165,6 +166,12 @@ def submit_transaction(tx: TransactionCreate):
                 for k, v in tx.metadata.items()
             }
 
+            # Refuse it now, before anything is stored or queued.
+            try:
+                build_auxiliary_data(metadata_with_int_keys)
+            except InvalidMetadataError as e:
+                raise HTTPException(status_code=400, detail=str(e))
+
 
         # Create base transaction record
         tx_record = Transaction(
@@ -243,6 +250,10 @@ def submit_transaction(tx: TransactionCreate):
 
         return db_tx
 
+    except HTTPException:
+        # Keep the 400 or 404 instead of turning it into a 500.
+        session.rollback()
+        raise
     except Exception as e:
         session.rollback()
         raise HTTPException(status_code=500, detail=str(e))
